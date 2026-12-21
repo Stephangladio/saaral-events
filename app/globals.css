@@ -1,0 +1,16 @@
+@tailwind base;@tailwind components;@tailwind utilities;
+html{scroll-behavior:smooth;scroll-padding-top:6rem}
+body{@apply bg-white font-sans text-body}
+h1,h2,h3{@apply font-serif text-ink}
+h2{@apply text-4xl md:text-5xl text-center mb-10}
+:focus-visible{outline:2px solid #9D174D;outline-offset:2px}
+@layer components{
+.btn{@apply inline-block rounded-full bg-gradient-to-r from-accent to-[#B45309] px-6 py-3 text-white font-medium disabled:opacity-50}
+.ghost{@apply inline-block rounded-full border border-[#D1D5DB] px-5 py-2 text-ink hover:bg-soft}
+.sec{@apply px-5 py-20 mx-auto max-w-6xl}
+.field{@apply w-full rounded-lg border border-[#D1D5DB] bg-white p-3 text-ink placeholder:text-muted}
+}
+@keyframes slide{to{transform:translateX(-50%)}}
+.marquee{display:flex;width:max-content;animation:slide 60s linear infinite}
+.reverse{animation-direction:reverse}
+@media (prefers-reduced-motion:reduce){.marquee,.animate-spin{animation:none!important}html{scroll-behavior:auto}}
