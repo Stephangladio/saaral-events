@@ -1,22 +1,124 @@
-import { NextResponse } from "next/server";
-import { authed, token } from "@/lib/auth";
-import { album } from "@/lib/data";
-const fail=(error:string,status:number)=>NextResponse.json({error},{status});
-export async function GET(){return await authed()?NextResponse.json({photos:album}):fail("Please log in.",401);}
-export async function POST(req:Request){
-  const {code}=await req.json();const t=token();
-  if(!t||!process.env.ALBUM_ACCESS_CODE)return fail("Album login is not configured yet.",503);
-  if(code!==process.env.ALBUM_ACCESS_CODE)return fail("That access code is not right.",401);
-  const res=NextResponse.json({ok:true});
-  res.cookies.set("album",t,{httpOnly:true,sameSite:"lax",secure:process.env.NODE_ENV==="production",maxAge:86400,path:"/"});
-  return res;
+import {
+  NextResponse
+} from 'next/server';
+import {
+  createClient
+} from '@supabase/supabase-js';
+
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.SUPABASE_SERVICE_ROLE_KEY!
+);
+
+const fail = (error: string, status: number) =>
+  NextResponse.json({
+    error
+  }, {
+    status
+  });
+
+// 1. POST: Validate access code
+export async function POST(req: Request) {
+  try {
+    const {
+      code
+    } = await req.json();
+
+    const {
+      data: album,
+      error
+    } = await supabase
+      .from('albums')
+      .select('*')
+      .eq('access_code', code)
+      .single();
+
+    if (error || !album) {
+      return fail('That access code is not right.', 401);
+    }
+
+    const res = NextResponse.json({
+      ok: true,
+      albumId: album.id
+    });
+    return res;
+  } catch (err) {
+    return fail('Server error occurred.', 500);
+  }
 }
-export async function PUT(req:Request){
-  if(!(await authed()))return fail("Please log in.",401);
-  const {ids}=await req.json();
-  if(!Array.isArray(ids)||!ids.length||!ids.every(id=>album.some(p=>p.id===id)))return fail("Invalid selection.",400);
-  const url=process.env.SELECTION_WEBHOOK_URL;
-  if(!url)return fail("Submissions are not set up yet. Please contact us.",503);
-  const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids,at:new Date().toISOString()})}).catch(()=>null);
-  return r?.ok?NextResponse.json({ok:true}):fail("Could not send. Please try again.",502);
+
+// 2. GET: Fetch album photos
+export async function GET(req: Request) {
+  try {
+    const {
+      searchParams
+    } = new URL(req.url);
+    const albumId = searchParams.get('albumId');
+
+    if (!albumId) {
+      return fail('Album ID is required.', 400);
+    }
+
+    const {
+      data: photos,
+      error
+    } = await supabase
+      .from('photos')
+      .select('*')
+      .eq('album_id', albumId);
+
+    if (error) {
+      return fail('Failed to fetch photos.', 500);
+    }
+
+    return NextResponse.json({
+      photos
+    });
+  } catch (err) {
+    return fail('Server error occurred.', 500);
+  }
+}
+
+// 3. PUT: Save selected and discarded photos
+export async function PUT(req: Request) {
+  try {
+    const { albumId, selectedIds, discardedIds } = await req.json();
+
+    if (!albumId) {
+      return fail('Album ID is required.', 400);
+    }
+
+    // Mark selected entries
+    if (selectedIds && selectedIds.length > 0) {
+      const { error } = await supabase
+        .from('photos')
+        .update({ status: 'selected' })
+        .eq('album_id', albumId)
+        .in('id', selectedIds);
+
+      if (error) {
+        return fail('Could not save selected photos.', 500);
+      }
+    }
+
+    // Mark discarded entries
+    if (discardedIds && discardedIds.length > 0) {
+      const { error } = await supabase
+        .from('photos')
+        .update({ status: 'discarded' })
+        .eq('album_id', albumId)
+        .in('id', discardedIds);
+
+      if (error) {
+        return fail('Could not save discarded photos.', 500);
+      }
+    }
+
+    return NextResponse.json({
+      ok: true,
+      message: 'Selection saved.',
+    });
+  } catch (err) {
+    return fail('Server error occurred.', 500);
+  }
 }
