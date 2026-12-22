@@ -1,5 +1,5 @@
 export const img=(seed:string,w=800,h=600)=>`https://picsum.photos/seed/${seed}/${w}/${h}`;
-export const phone=process.env.NEXT_PUBLIC_WHATSAPP ?? "919080312437";
+export const phone=process.env.NEXT_PUBLIC_WHATSAPP ?? "910000000000";
 export const services:[string,string][]=[
 ["Weddings","Rituals, décor, food and guest flow, planned to the muhurtham minute."],
 ["Birthdays","Themes, cakes and games for first birthdays to sixtieth."],
