@@ -11,6 +11,7 @@ export default function Album() {
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [albumId, setAlbumId] = useState<string | null>(null);
+  const [cols, setCols] = useState<number>(1);
 
   const load = async (id?: string) => {
     const targetId = id || albumId;
@@ -79,12 +80,29 @@ export default function Album() {
   }
 
   const ids = Object.keys(picks).filter((k) => picks[k] === "yes");
+  const discardedIds = Object.keys(picks).filter((k) => picks[k] === "no");
   const left = photos.length - Object.keys(picks).length;
 
   return (
     <main className="sec">
       <h2>Choose your album photos</h2>
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      <div className="mb-4 flex items-center gap-2 md:hidden">
+        <button
+          disabled={cols === 1}
+          onClick={() => setCols(1)}
+          className="ghost text-sm disabled:opacity-50"
+        >
+          1 Column
+        </button>
+        <button
+          disabled={cols === 2}
+          onClick={() => setCols(2)}
+          className="ghost text-sm disabled:opacity-50"
+        >
+          2 Columns
+        </button>
+      </div>
+      <div className={`grid ${cols === 1 ? 'grid-cols-1' : 'grid-cols-2'} gap-4 md:grid-cols-4`}>
         {photos.map((p) => (
           <figure
             key={p.id}
@@ -97,12 +115,12 @@ export default function Album() {
               className={`rounded-lg ${picks[p.id] === "no" ? "opacity-40" : ""
                 }`}
             />
-            <div className="mt-2 flex justify-center gap-2">
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
               {(["yes", "no"] as Pick[]).map((v) => (
                 <button
                   key={v}
                   aria-pressed={picks[p.id] === v}
-                  className={`ghost text-sm ${picks[p.id] === v ? "!bg-ink !text-white" : ""
+                  className={`ghost px-3 py-1 text-sm ${picks[p.id] === v ? "!bg-ink !text-white" : ""
                     }`}
                   onClick={() =>
                     setPicks((s) => {
@@ -128,7 +146,13 @@ export default function Album() {
           className="btn"
           disabled={busy || !ids.length}
           onClick={async () => {
-            if (albumId && (await call("PUT", { albumId, ids }))) {
+            if (!albumId) return;
+            const res = await call("PUT", {
+              albumId,
+              selectedIds: ids,
+              discardedIds,
+            });
+            if (res.ok) {
               setMsg("Selection sent for album design.");
             }
           }}

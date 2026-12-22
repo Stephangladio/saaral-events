@@ -82,19 +82,19 @@ export async function GET(req: Request) {
 // 3. PUT: Save selected and discarded photos
 export async function PUT(req: Request) {
   try {
-    const { albumId, selectedIds, discardedIds } = await req.json();
+    const { albumId, selectedIds, discardedIds, ids } = await req.json();
+    const finalSelectedIds = Array.isArray(selectedIds) ? selectedIds : ids;
 
     if (!albumId) {
       return fail('Album ID is required.', 400);
     }
 
-    // Mark selected entries
-    if (selectedIds && selectedIds.length > 0) {
+    if (Array.isArray(finalSelectedIds) && finalSelectedIds.length > 0) {
       const { error } = await supabase
         .from('photos')
         .update({ status: 'selected' })
         .eq('album_id', albumId)
-        .in('id', selectedIds);
+        .in('id', finalSelectedIds);
 
       if (error) {
         return fail('Could not save selected photos.', 500);
