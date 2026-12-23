@@ -27,6 +27,17 @@ export default function Album() {
     load();
   }, []);
 
+  useEffect(() => {
+    const savedPicks = localStorage.getItem("album_picks");
+    if (savedPicks) {
+      setPicks(JSON.parse(savedPicks));
+    }
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem("album_picks", JSON.stringify(picks));
+  }, [picks]);
+
   async function call(method: string, body: object) {
     setBusy(true);
     setMsg("");
