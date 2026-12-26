@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import JSZip from "jszip";
+import ServicesManager from "./ServicesManager";
 
 type Album = { id: string; name: string; access_code: string; count: number };
 type Photo = { id: string; photo_url: string; status?: string };
@@ -196,10 +197,10 @@ export default function CMS() {
                 <figure
                   key={p.id}
                   className={`rounded-xl border p-2 shadow-sm transition-all ${p.status === "selected"
-                      ? "border-2 border-accent ring-2 ring-accent/20"
-                      : p.status === "discarded"
-                        ? "opacity-40"
-                        : "border-line"
+                    ? "border-2 border-accent ring-2 ring-accent/20"
+                    : p.status === "discarded"
+                      ? "opacity-40"
+                      : "border-line"
                     }`}
                 >
                   <img src={p.photo_url} alt="" className="aspect-square w-full rounded-lg object-cover" />
@@ -244,67 +245,73 @@ export default function CMS() {
   }
 
   return shell(
-    <main className="sec max-w-3xl">
-      <h2>Client albums</h2>
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const f = e.currentTarget;
-          const fd = new FormData(f);
-          const name = String(fd.get("name") || "").trim();
-          const code = String(fd.get("code") || "").trim();
-          const r = await act(() => send("/api/cms", "POST", { name, code }), () => {
-            setMsg("Album created.");
-            load();
-          });
-          if (r) f.reset();
-        }}
-        className="mb-8 flex flex-wrap gap-3"
-      >
-        <input name="name" required placeholder="Album name (e.g. Karthik & Priya Wedding)" className="field flex-1" />
-        <input name="code" placeholder="Access code (blank = auto)" className="field w-52" />
-        <button disabled={busy} className="btn">Create album</button>
-      </form>
-      <p role="alert" className="mb-4 text-accent">{msg}</p>
-      {albums.length === 0 && <p className="text-center text-muted">No albums yet. Create the first one above.</p>}
-      <ul className="grid gap-3">
-        {albums.map((a) => (
-          <li key={a.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-soft p-4 shadow-sm">
-            <form
-              className="flex flex-1 flex-wrap gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const fd = new FormData(e.currentTarget);
-                const name = String(fd.get("name") || "").trim();
-                const code = String(fd.get("code") || "").trim();
-                act(() => send("/api/cms", "PATCH", { id: a.id, name, code }), () => {
-                  setMsg("Album updated.");
-                  load();
-                });
-              }}
-            >
-              <input name="name" defaultValue={a.name} aria-label="Album name" required className="field flex-1" />
-              <input name="code" defaultValue={a.access_code} aria-label="Access code" required className="field w-36" />
-              <button className="ghost" disabled={busy}>Save</button>
-            </form>
-            <span className="text-muted">{a.count} photos</span>
-            <button className="btn !px-5 !py-2" onClick={() => loadPhotos(a)}>Open</button>
-            <button
-              className="ghost"
-              onClick={() => {
-                const enteredCode = prompt("Enter the album's access code to delete:");
-                if (enteredCode === a.access_code) {
-                  act(() => send("/api/cms", "DELETE", { id: a.id }), load);
-                } else if (enteredCode !== null) {
-                  alert("Incorrect access code. Album not deleted.");
-                }
-              }}
-            >
-              Delete
-            </button>
-          </li>
-        ))}
-      </ul>
-    </main>
+    <>
+      <main className="sec max-w-3xl">
+        <h2>Client albums</h2>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const f = e.currentTarget;
+            const fd = new FormData(f);
+            const name = String(fd.get("name") || "").trim();
+            const code = String(fd.get("code") || "").trim();
+            const r = await act(() => send("/api/cms", "POST", { name, code }), () => {
+              setMsg("Album created.");
+              load();
+            });
+            if (r) f.reset();
+          }}
+          className="mb-8 flex flex-wrap gap-3"
+        >
+          <input name="name" required placeholder="Album name (e.g. Karthik & Priya Wedding)" className="field flex-1" />
+          <input name="code" placeholder="Access code (blank = auto)" className="field w-52" />
+          <button disabled={busy} className="btn">Create album</button>
+        </form>
+        <p role="alert" className="mb-4 text-accent">{msg}</p>
+        {albums.length === 0 && <p className="text-center text-muted">No albums yet. Create the first one above.</p>}
+        <ul className="grid gap-3">
+          {albums.map((a) => (
+            <li key={a.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-soft p-4 shadow-sm">
+              <form
+                className="flex flex-1 flex-wrap gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const fd = new FormData(e.currentTarget);
+                  const name = String(fd.get("name") || "").trim();
+                  const code = String(fd.get("code") || "").trim();
+                  act(() => send("/api/cms", "PATCH", { id: a.id, name, code }), () => {
+                    setMsg("Album updated.");
+                    load();
+                  });
+                }}
+              >
+                <input name="name" defaultValue={a.name} aria-label="Album name" required className="field flex-1" />
+                <input name="code" defaultValue={a.access_code} aria-label="Access code" required className="field w-36" />
+                <button className="ghost" disabled={busy}>Save</button>
+              </form>
+              <span className="text-muted">{a.count} photos</span>
+              <button className="btn !px-5 !py-2" onClick={() => loadPhotos(a)}>Open</button>
+              <button
+                className="ghost"
+                onClick={() => {
+                  const enteredCode = prompt("Enter the album's access code to delete:");
+                  if (enteredCode === a.access_code) {
+                    act(() => send("/api/cms", "DELETE", { id: a.id }), load);
+                  } else if (enteredCode !== null) {
+                    alert("Incorrect access code. Album not deleted.");
+                  }
+                }}
+              >
+                Delete
+              </button>
+            </li>
+          ))}
+        </ul>
+
+        <hr className="my-12 border-line" />
+
+        <ServicesManager />
+      </main>
+    </>
   );
 }
