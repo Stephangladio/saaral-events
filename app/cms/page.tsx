@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import JSZip from "jszip";
-import ServicesManager from "./ServicesManager";
+import ContentManagers from "./ContentManagers";
 
 type Album = { id: string; name: string; access_code: string; count: number };
 type Photo = { id: string; photo_url: string; status?: string };
@@ -310,7 +310,7 @@ export default function CMS() {
 
         <hr className="my-12 border-line" />
 
-        <ServicesManager />
+        <ContentManagers />
       </main>
     </>
   );

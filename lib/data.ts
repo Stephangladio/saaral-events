@@ -1,33 +1,8 @@
 export const img = (seed: string, w = 800, h = 600) =>
     `https://picsum.photos/seed/${seed}/${w}/${h}`;
-export const phone = process.env.NEXT_PUBLIC_WHATSAPP ?? "910000000000";
+export const phone = process.env.NEXT_PUBLIC_WHATSAPP ?? "919080312437";
 
-export const services: [string, string][] = [
-    // Media & Coverage
-    ["Photography", "Every moment captured with professional clarity and focus."],
-    ["Videography", "Cinematic video coverage of your special days."],
-
-    // Printing & Branding
-    ["Digital Flex Printing", "High-quality flex banners and digital branding for all events."],
-    ["Invitations", "Custom printed and digital invitations tailored to your theme."],
-
-    // Event Production & Entertainment
-    ["DJ Services", "Music and lighting setups that set the right mood."],
-    ["Stall Setups", "Food, game, and brand stalls built and managed on site."],
-    ["Custom Albums", "Handcrafted photobooks preserving your cherished memories."],
-
-    // Specific Events Heading
-    ["Specific Events", "header"],
-
-    // Specific Events
-    ["Weddings", "Rituals, décor, food and guest flow, planned to the muhurtham minute."],
-    ["Birthdays", "Themes, cakes and games for first birthdays to sixtieth."],
-    ["Piercing Ceremonies", "A calm, comfortable setting for your little one's first earrings."],
-    ["Puberty Ceremonies", "Coming-of-age functions that honour tradition with grace."],
-    ["Baby Showers", "Valaikappu and modern showers, warm and unhurried."],
-    ["Holy Communions", "Elegant décor and dining for a sacred milestone."],
-    ["College & School Events", "Stages, sound and schedules that run on time."]
-];
+export const services: string[] = ["Photography","Videography","Digital Flex Printing","Invitations","DJ Services","Stall Setups","Custom Albums","Specific Events","Weddings","Birthdays","Piercing Ceremonies","Puberty Ceremonies","Baby Showers","Holy Communions","College & School Events"];
 
 export const reviews = [
     {
@@ -47,7 +22,7 @@ export const reviews = [
         seed: "bday",
     },
     {
-        type: "Corporate",
+        type: "Events",
         icon: "🎤",
         names: "Annual Day team",
         date: "September 2026",
