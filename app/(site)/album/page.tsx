@@ -1,9 +1,36 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import Button from "@/components/Button";
+import { useEffect, useRef, useState } from "react";
+
 
 type Photo = { id: string; photo_url: string };
 type Pick = "yes" | "no";
+
+function PhotoImg({ src, alt, dim }: { src: string; alt: string; dim: boolean }) {
+  const [done, setDone] = useState(false);
+  const ref = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    if (ref.current?.complete && ref.current.naturalWidth) setDone(true); // already cached
+  }, []);
+  return (
+    <div className={`relative overflow-hidden rounded-lg ${done ? "" : "aspect-[4/3]"}`}>
+      {!done && <div aria-hidden="true" className="absolute inset-0 animate-pulse bg-line" />}
+      <img
+        ref={ref}
+        src={src}
+        alt={alt}
+        loading="lazy"
+        onLoad={() => setDone(true)}
+        onError={() => setDone(true)}
+        className={`rounded-lg transition-opacity duration-500 ${done
+          ? dim ? "opacity-40" : "opacity-100"
+          : "absolute inset-0 h-full w-full object-cover opacity-0"
+          }`}
+      />
+    </div>
+  );
+}
 
 export default function Album() {
   const [photos, setPhotos] = useState<Photo[] | null>(null);
@@ -11,15 +38,20 @@ export default function Album() {
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [albumId, setAlbumId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
   const [cols, setCols] = useState<number>(1);
 
   const load = async (id?: string) => {
     const targetId = id || albumId;
     if (!targetId) return;
 
-    const r = await fetch(`/api/album?albumId=${targetId}`);
-    if (r.ok) {
-      setPhotos((await r.json()).photos);
+    setLoading(true);
+    try {
+      const r = await fetch(`/api/album?albumId=${targetId}`);
+      if (r.ok) setPhotos((await r.json()).photos);
+      else setMsg("Could not load your album. Please try again.");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -55,6 +87,26 @@ export default function Album() {
     return { ok: r.ok, ...data };
   }
 
+  if (!photos && loading) {
+    return (
+      <main className="sec" aria-busy="true">
+        <h2>Choose your album photos</h2>
+        <p role="status" className="sr-only">Loading your photos…</p>
+        <div className={`grid ${cols === 1 ? "grid-cols-1" : "grid-cols-2"} gap-4 md:grid-cols-4`}>
+          {Array.from({ length: 8 }, (_, i) => (
+            <figure key={i} className="rounded-xl border-2 border-line p-2">
+              <div className="aspect-[4/3] w-full animate-pulse rounded-lg bg-line" />
+              <div className="mt-2 flex justify-center gap-2">
+                <div className="h-8 w-20 animate-pulse rounded-full bg-line" />
+                <div className="h-8 w-20 animate-pulse rounded-full bg-line" />
+              </div>
+            </figure>
+          ))}
+        </div>
+      </main>
+    );
+  }
+
   if (!photos) {
     return (
       <main className="sec max-w-sm">
@@ -79,9 +131,13 @@ export default function Album() {
             placeholder="Album access code"
             className="field"
           />
-          <button disabled={busy} className="btn">
+          <Button
+            type="submit"
+            isLoading={busy}
+            className="btn w-full bg-gradient-to-r from-accent to-[#B45309] px-6 py-3 text-white"
+          >
             Open my album
-          </button>
+          </Button>
           <p role="alert" className="text-accent">
             {msg}
           </p>
@@ -120,12 +176,7 @@ export default function Album() {
             className={`rounded-xl border-2 p-2 ${picks[p.id] === "yes" ? "border-accent" : "border-line"
               }`}
           >
-            <img
-              src={p.photo_url}
-              alt={p.id}
-              className={`rounded-lg ${picks[p.id] === "no" ? "opacity-40" : ""
-                }`}
-            />
+            <PhotoImg src={p.photo_url} alt={p.id} dim={picks[p.id] === "no"} />
             <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
               {(["yes", "no"] as Pick[]).map((v) => (
                 <button
@@ -153,9 +204,7 @@ export default function Album() {
         <span aria-live="polite">
           {ids.length} selected, {left} remaining
         </span>
-        <button
-          className="btn"
-          disabled={busy || !ids.length}
+        <Button
           onClick={async () => {
             if (!albumId) return;
             const res = await call("PUT", {
@@ -167,9 +216,12 @@ export default function Album() {
               setMsg("Selection sent for album design.");
             }
           }}
+          isLoading={busy}
+          disabled={!ids.length}
+          className="btn bg-gradient-to-r from-accent to-[#B45309] px-6 py-3 text-white"
         >
           Confirm Selection
-        </button>
+        </Button>
         <span role="status" className="text-accent">
           {msg}
         </span>
