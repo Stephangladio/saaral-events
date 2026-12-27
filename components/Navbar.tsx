@@ -66,15 +66,9 @@ export default function Navbar({ isAlbum }: { isAlbum?: boolean }) {
       <div className="flex items-center justify-between p-3 xl:hidden">
         {logo}
         <div className="flex items-center gap-2">
-          {/* Stacked actions with smaller mobile sizing */}
-          <div className="flex flex-col gap-2 md:flex-row md:items-center gap-1.5 text-xs">
-            <Link href="/album" onClick={() => setOpen(false)} className="ghost py-1 px-2 text-center text-xs">
-              My Album Proofing
-            </Link>
-            <Link href="/#contact" onClick={() => setOpen(false)} className="btn py-1 px-3 text-center text-xs">
-              Book Your Event
-            </Link>
-          </div>
+          <Link href="/album" onClick={() => setOpen(false)} className="ghost py-2 px-4 text-center text-xs">
+            My Album Proofing
+          </Link>
           <button
             aria-expanded={open}
             aria-label="Menu"
