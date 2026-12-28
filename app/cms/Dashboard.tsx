@@ -4,7 +4,7 @@ import JSZip from "jszip";
 import ContentManagers from "./ContentManagers";
 import { createClient } from "@/utils/supabase/client";
 
-type Album = { id: string; name: string; access_code: string; count: number };
+type Album = { id: string; name: string; access_code: string; count: number; expires_at?: string | null };
 type Photo = { id: string; photo_url: string; status?: string };
 
 const send = (url: string, method: string, body: object) =>
@@ -14,6 +14,9 @@ const send = (url: string, method: string, body: object) =>
     body: JSON.stringify(body),
   });
 
+const EXPIRY: [string, string][] = [["0", "No expiry"], ["1", "1 day"], ["3", "3 days"], ["7", "7 days"], ["14", "14 days"], ["30", "30 days"]];
+const expiryLabel = (d?: string | null) => !d ? "No expiry" : `${new Date(d) <= new Date() ? "Expired" : "Expires"} ${new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`;
+
 export default function CMS() {
   const [albums, setAlbums] = useState<Album[] | null>(null);
   const [needLogin, setNeedLogin] = useState(false);
@@ -21,6 +24,8 @@ export default function CMS() {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loadingPhotos, setLoadingPhotos] = useState(false);
+  const [prog, setProg] = useState<{ done: number; failed: number; total: number } | null>(null);
 
   async function load() {
     const r = await fetch("/api/cms");
@@ -40,8 +45,14 @@ export default function CMS() {
   async function loadPhotos(a: Album) {
     setOpen(a);
     setPhotos([]);
-    const r = await fetch(`/api/album?albumId=${a.id}`);
-    if (r.ok) setPhotos((await r.json()).photos);
+    setLoadingPhotos(true);
+    try {
+      const r = await fetch(`/api/album?albumId=${a.id}`);
+      if (r.ok) setPhotos((await r.json()).photos);
+      else setMsg("Could not load photos.");
+    } finally {
+      setLoadingPhotos(false);
+    }
   }
 
   async function act(fn: () => Promise<Response>, ok?: () => void) {
@@ -56,20 +67,24 @@ export default function CMS() {
 
   async function upload(files: FileList | null) {
     if (!files || !open) return;
+    const list = Array.from(files);
     setBusy(true);
     setMsg("");
-    let failed = 0;
-    for (const f of Array.from(files)) {
+    setProg({ done: 0, failed: 0, total: list.length });
+    let done = 0, failed = 0;
+    for (const f of list) {
       const fd = new FormData();
       fd.append("file", f);
       fd.append("albumId", open.id);
-      const r = await fetch("/api/upload", { method: "POST", body: fd });
-      if (!r.ok) failed++;
+      const r = await fetch("/api/upload", { method: "POST", body: fd }).catch(() => null);
+      if (r?.ok) done++; else failed++;
+      setProg({ done, failed, total: list.length });
     }
-    setBusy(false);
-    setMsg(failed ? `${failed} photo(s) failed to upload.` : "Photos uploaded.");
+    setMsg(failed ? `${done} uploaded, ${failed} failed.` : `${done} photo(s) uploaded.`);
     await loadPhotos(open);
     load();
+    setBusy(false);
+    setProg(null);
   }
 
   async function downloadSelected() {
@@ -174,9 +189,30 @@ export default function CMS() {
             Upload photos
             <input type="file" accept="image/*" multiple hidden disabled={busy} onChange={(e) => upload(e.target.files)} />
           </label>
-          <span role="status" className="text-accent">{busy ? "Working…" : msg}</span>
+          <div role="status" aria-live="polite" className="w-full max-w-md text-center">
+            {prog ? (
+              <>
+                <p className="text-sm text-ink">Uploaded {prog.done} of {prog.total}{prog.failed ? ` (${prog.failed} failed)` : ""}</p>
+                <div className="mt-1 h-2.5 w-full overflow-hidden rounded-full bg-line">
+                  <div className="h-2.5 bg-accent transition-all duration-300" style={{ width: `${Math.round(((prog.done + prog.failed) / prog.total) * 100)}%` }} />
+                </div>
+              </>
+            ) : <span className="text-accent">{busy ? "Working…" : msg}</span>}
+          </div>
         </div>
-        {photos.length === 0 ? (
+        {loadingPhotos ? (
+          <div aria-busy="true" className="grid grid-cols-2 gap-4 md:grid-cols-4">
+            {Array.from({ length: 8 }, (_, i) => (
+              <figure key={i} className="rounded-xl border border-line p-2">
+                <div className="aspect-square w-full animate-pulse rounded-lg bg-line" />
+                <div className="mt-2 flex items-center justify-between">
+                  <div className="h-4 w-16 animate-pulse rounded bg-line" />
+                  <div className="h-7 w-16 animate-pulse rounded-full bg-line" />
+                </div>
+              </figure>
+            ))}
+          </div>
+        ) : photos.length === 0 ? (
           <p className="text-center text-muted">No photos yet. Upload the first ones above.</p>
         ) : (
           <>
@@ -243,55 +279,77 @@ export default function CMS() {
             const fd = new FormData(f);
             const name = String(fd.get("name") || "").trim();
             const code = String(fd.get("code") || "").trim();
-            const r = await act(() => send("/api/cms", "POST", { name, code }), () => {
+            const r = await act(() => send("/api/cms", "POST", { name, code, expiry_days: fd.get("expiry_days") }), () => {
               setMsg("Album created.");
               load();
             });
             if (r) f.reset();
           }}
-          className="mb-8 flex flex-wrap gap-3"
+          className="mb-8 grid gap-3 sm:grid-cols-[1fr_12rem_auto]"
         >
-          <input name="name" required placeholder="Album name (e.g. Karthik & Priya Wedding)" className="field flex-1" />
-          <input name="code" placeholder="Access code (blank = auto)" className="field w-52" />
+          <input name="name" required placeholder="Album name (e.g. Karthik & Priya Wedding)" className="field sm:col-span-3" />
+          <input name="code" placeholder="Access code (blank = auto)" className="field" />
+          <select name="expiry_days" defaultValue="0" aria-label="Album expiry" className="field">
+            {EXPIRY.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
           <button disabled={busy} className="btn">Create album</button>
         </form>
         <p role="alert" className="mb-4 text-accent">{msg}</p>
         {albums.length === 0 && <p className="text-center text-muted">No albums yet. Create the first one above.</p>}
         <ul className="grid gap-3">
           {albums.map((a) => (
-            <li key={a.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-soft p-4 shadow-sm">
+            <li key={a.id} className="rounded-xl border border-line bg-soft p-4 shadow-sm">
               <form
-                className="flex flex-1 flex-wrap gap-2"
+                className="grid gap-3 sm:grid-cols-[1fr_12rem_auto] sm:items-end"
                 onSubmit={(e) => {
                   e.preventDefault();
                   const fd = new FormData(e.currentTarget);
                   const name = String(fd.get("name") || "").trim();
                   const code = String(fd.get("code") || "").trim();
-                  act(() => send("/api/cms", "PATCH", { id: a.id, name, code }), () => {
+                  act(() => send("/api/cms", "PATCH", { id: a.id, name, code, expiry_days: fd.get("expiry_days") }), () => {
                     setMsg("Album updated.");
                     load();
                   });
                 }}
               >
-                <input name="name" defaultValue={a.name} aria-label="Album name" required className="field flex-1" />
-                <input name="code" defaultValue={a.access_code} aria-label="Access code" required className="field w-36" />
+                <label className="grid gap-1 text-sm text-muted sm:col-span-3">
+                  Album name
+                  <input name="name" defaultValue={a.name} required className="field text-ink" />
+                </label>
+                <label className="grid gap-1 text-sm text-muted">
+                  Access code
+                  <input name="code" defaultValue={a.access_code} required className="field text-ink" />
+                </label>
+                <label className="grid gap-1 text-sm text-muted">
+                  Expiry
+                  <select name="expiry_days" defaultValue="" className="field text-ink">
+                    <option value="">Keep current</option>
+                    {EXPIRY.map(([v, l]) => <option key={v} value={v}>{l === "No expiry" ? "Never expire" : `Expire in ${l}`}</option>)}
+                  </select>
+                </label>
                 <button className="ghost" disabled={busy}>Save</button>
               </form>
-              <span className="text-muted">{a.count} photos</span>
-              <button className="btn !px-5 !py-2" onClick={() => loadPhotos(a)}>Open</button>
-              <button
-                className="ghost"
-                onClick={() => {
-                  const enteredCode = prompt("Enter the album's access code to delete:");
-                  if (enteredCode === a.access_code) {
-                    act(() => send("/api/cms", "DELETE", { id: a.id }), load);
-                  } else if (enteredCode !== null) {
-                    alert("Incorrect access code. Album not deleted.");
-                  }
-                }}
-              >
-                Delete
-              </button>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
+                <p className="text-sm text-muted">
+                  {a.count} photos · <span className={a.expires_at && new Date(a.expires_at) <= new Date() ? "text-accent" : ""}>{expiryLabel(a.expires_at)}</span>
+                </p>
+                <div className="flex gap-2">
+                  <button className="btn !px-5 !py-2" onClick={() => loadPhotos(a)}>Open</button>
+                  <button
+                    className="ghost"
+                    onClick={() => {
+                      const enteredCode = prompt("Enter the album's access code to delete:");
+                      if (enteredCode === a.access_code) {
+                        act(() => send("/api/cms", "DELETE", { id: a.id }), load);
+                      } else if (enteredCode !== null) {
+                        alert("Incorrect access code. Album not deleted.");
+                      }
+                    }}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
             </li>
           ))}
         </ul>

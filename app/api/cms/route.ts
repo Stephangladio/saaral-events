@@ -8,11 +8,20 @@ const db = createClient(
 );
 const out = (error: string, status: number) => NextResponse.json({ error }, { status });
 const denied = () => out("Please log in.", 401);
+const DAYS = [0, 1, 3, 7, 14, 30];
+/** Runs set_album_expiry in Postgres: expires_at = now() + interval 'X days' (0 clears it). */
+async function setExpiry(id: string, raw: unknown) {
+  if (raw === undefined || raw === null || raw === "") return null;
+  const days = Number(raw);
+  if (!DAYS.includes(days)) return "Invalid expiry period.";
+  const { error } = await db.rpc("set_album_expiry", { p_id: String(id), p_days: days });
+  return error ? error.message : null;
+}
 
 export async function GET() {
   if (!(await cmsAuthed())) return denied();
   const [a, p] = await Promise.all([
-    db.from("albums").select("id, name, access_code"),
+    db.from("albums").select("id, name, access_code, expires_at"),
     db.from("photos").select("album_id"),
   ]);
   if (a.error || p.error) return out("Could not load albums.", 500);
@@ -27,6 +36,7 @@ export async function GET() {
       id: x.id,
       name: x.name || `Album ${x.access_code}`,
       access_code: x.access_code,
+      expires_at: x.expires_at ?? null,
       count: counts[x.id] || 0,
     })),
   });
@@ -73,6 +83,9 @@ export async function POST(req: Request) {
     return out(error.message || "Could not create the album.", 500);
   }
 
+  const expiryError = await setExpiry(data.id, b.expiry_days);
+  if (expiryError) return out(`Album created, but expiry failed: ${expiryError}`, 500);
+
   return NextResponse.json({
     album: { id: data.id, name: data.name, access_code: data.access_code, count: 0 },
   });
@@ -80,7 +93,7 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   if (!(await cmsAuthed())) return denied();
-  const { id, name, code } = await req.json();
+  const { id, name, code, expiry_days } = await req.json();
   const cleanCode = String(code || "").trim();
   const cleanName = String(name || "").trim();
 
@@ -93,6 +106,10 @@ export async function PATCH(req: Request) {
     .update({ name: cleanName, access_code: cleanCode })
     .eq("id", id);
 
+  if (!error) {
+    const expiryError = await setExpiry(id, expiry_days);
+    if (expiryError) return out(expiryError, 400);
+  }
   return error
     ? out("Could not save. The code may already be used.", 409)
     : NextResponse.json({ ok: true });
